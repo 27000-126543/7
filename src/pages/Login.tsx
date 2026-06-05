@@ -3,44 +3,53 @@ import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { Atom, Eye, EyeOff, Mail, Lock, ArrowRight } from 'lucide-react';
 import { useAppStore } from '../store';
-import { mockUsers } from '../data/mockData';
+import { authService } from '../services';
 import { UserRole, USER_ROLE_LABELS } from '../types';
 
 const Login: React.FC = () => {
   const navigate = useNavigate();
   const setCurrentUser = useAppStore(state => state.setCurrentUser);
+  const loading = useAppStore(state => state.loading);
+  const error = useAppStore(state => state.error);
   
-  const [email, setEmail] = useState('zhang.san@lab.edu');
-  const [password, setPassword] = useState('password');
+  const [email, setEmail] = useState('zhang.wei@materials.ac.cn');
+  const [password, setPassword] = useState('password123');
   const [showPassword, setShowPassword] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [localError, setLocalError] = useState('');
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
-    setError('');
+    setLocalError('');
 
-    await new Promise(resolve => setTimeout(resolve, 1000));
-
-    const user = mockUsers.find(u => u.email === email);
-    
-    if (user && password === 'password') {
+    try {
+      const user = await authService.login(email, password);
       setCurrentUser(user);
+      
+      try {
+        await useAppStore.getState().loadInitialData();
+        const socketService = (await import('../services')).socketService;
+        socketService.connect(user.id);
+        useAppStore.getState().setupSocketListeners();
+      } catch (socketError) {
+        console.warn('WebSocket连接失败:', socketError);
+      }
+      
       navigate('/dashboard');
-    } else {
-      setError('邮箱或密码错误，请重试');
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : '登录失败，请重试');
     }
-    
-    setIsLoading(false);
   };
 
   const quickLogin = (role: UserRole) => {
-    const user = mockUsers.find(u => u.role === role);
-    if (user) {
-      setEmail(user.email);
-      setPassword('password');
-    }
+    const roleEmails: Record<UserRole, string> = {
+      [UserRole.RESEARCHER]: 'zhang.wei@materials.ac.cn',
+      [UserRole.LEADER]: 'wang.wu@lab.edu',
+      [UserRole.DIRECTOR]: 'director@lab.edu',
+      [UserRole.CHAIR]: 'chair@lab.edu',
+      [UserRole.ADMIN]: 'admin@lab.edu',
+    };
+    setEmail(roleEmails[role] || 'zhang.wei@materials.ac.cn');
+    setPassword('password123');
   };
 
   return (

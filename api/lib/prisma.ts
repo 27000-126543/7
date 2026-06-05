@@ -3,17 +3,31 @@
  * 负责数据库连接管理和实例复用
  */
 import { PrismaClient } from '../../generated/prisma/client.js'
+import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3'
+import path from 'path'
+import { fileURLToPath } from 'url'
+
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = path.dirname(__filename)
 
 let prisma: PrismaClient
 let isConnected = false
 
 const createPrismaClient = (): PrismaClient => {
+  const dbUrl = process.env.DATABASE_URL || 'file:./dev.db'
+  const filePath = dbUrl.replace('file:', '')
+  const absolutePath = path.resolve(__dirname, '../../', filePath)
+  
+  console.log(`[Prisma] 数据库路径: ${absolutePath}`)
+  
+  const adapter = new PrismaBetterSqlite3({ url: absolutePath })
+  
   const client = new PrismaClient({
+    adapter,
     log: [
       { level: 'error', emit: 'event' },
       { level: 'warn', emit: 'event' },
     ],
-    accelerateUrl: '',
   })
 
   client.$on('error', (e) => {
@@ -29,8 +43,8 @@ const createPrismaClient = (): PrismaClient => {
 
 const testConnection = async (client: PrismaClient): Promise<boolean> => {
   try {
-    await client.$queryRaw`SELECT 1`
-    return true
+    const result = await client.$queryRaw`SELECT 1 as test`
+    return Array.isArray(result) && result.length > 0
   } catch (error) {
     console.error('[Prisma] 连接测试失败:', error)
     return false

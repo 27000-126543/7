@@ -12,6 +12,9 @@ const prisma = new PrismaClient({ adapter });
 async function main() {
   console.log('开始清除现有数据...');
   
+  // 关闭外键约束以便删除
+  await prisma.$executeRaw`PRAGMA foreign_keys = OFF`;
+  
   await prisma.materialDatabase.deleteMany();
   await prisma.notification.deleteMany();
   await prisma.approval.deleteMany();
@@ -19,6 +22,8 @@ async function main() {
   await prisma.crystalStructure.deleteMany();
   await prisma.user.deleteMany();
   await prisma.researchGroup.deleteMany();
+  
+  await prisma.$executeRaw`PRAGMA foreign_keys = ON`;
 
   console.log('开始创建用户...');
   
@@ -26,8 +31,8 @@ async function main() {
   
   const user1 = await prisma.user.create({
     data: {
-      email: 'zhang.san@lab.edu',
-      name: '张三',
+      email: 'zhang.wei@materials.ac.cn',
+      name: '张伟',
       passwordHash,
       role: UserRole.RESEARCHER,
     }
