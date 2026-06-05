@@ -1,0 +1,156 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum UserRole {
+  RESEARCHER
+  LEADER
+  DIRECTOR
+  CHAIR
+  ADMIN
+}
+
+enum TaskStatus {
+  PENDING_SUBMIT
+  STRUCTURE_VALIDATING
+  SUPERCELL_GENERATING
+  FORCE_CONSTANT_CALCULATING
+  PHONON_SOLVING
+  THERMODYNAMIC_INTEGRATING
+  COMPLETED
+  ERROR
+}
+
+enum ApprovalStatus {
+  PENDING_LEADER
+  PENDING_DIRECTOR
+  APPROVED
+  REJECTED
+  ARCHIVED
+}
+
+model User {
+  id              String        @id @default(uuid())
+  email           String        @unique
+  name            String
+  passwordHash    String
+  role            UserRole      @default(RESEARCHER)
+  researchGroupId String?
+  researchGroup   ResearchGroup? @relation("GroupMembers", fields: [researchGroupId], references: [id])
+  ledGroups       ResearchGroup[] @relation("GroupLeader")
+  tasks           CalculationTask[]
+  notifications   Notification[]
+  approvalsAsLeader   Approval[]  @relation("LeaderApprovals")
+  approvalsAsDirector Approval[] @relation("DirectorApprovals")
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+}
+
+model ResearchGroup {
+  id                       String              @id @default(uuid())
+  name                     String
+  leaderId                 String
+  leader                   User                @relation("GroupLeader", fields: [leaderId], references: [id])
+  isSuspended              Boolean             @default(false)
+  consecutiveImaginaryCount Int               @default(0)
+  members                  User[]              @relation("GroupMembers")
+  tasks                    CalculationTask[]
+  createdAt                DateTime            @default(now())
+  updatedAt                DateTime            @updatedAt
+}
+
+model CrystalStructure {
+  id              String            @id @default(uuid())
+  formula         String
+  spaceGroup      String
+  spaceGroupNumber Int
+  lattice         Json
+  atoms           Json
+  needsSupercell  Boolean           @default(false)
+  supercellMatrix Json?
+  cifData         String?
+  poscarData      String?
+  tasks           CalculationTask[]
+}
+
+model CalculationTask {
+  id                        String              @id @default(uuid())
+  name                      String
+  userId                    String
+  user                      User                @relation(fields: [userId], references: [id])
+  researchGroupId           String
+  researchGroup             ResearchGroup       @relation(fields: [researchGroupId], references: [id])
+  crystalStructureId        String
+  crystalStructure          CrystalStructure    @relation(fields: [crystalStructureId], references: [id])
+  status                    TaskStatus          @default(PENDING_SUBMIT)
+  progress                  Int                 @default(0)
+  amplitude                 Float               @default(0.01)
+  amplitudeAdjustmentCount  Int                 @default(0)
+  amplitudeAdjustmentHistory Json               @default("[]")
+  imaginaryFrequencyCount   Int                 @default(0)
+  minImaginaryFreq          Float?
+  hasUnresolvedImaginaryFreq Boolean            @default(false)
+  parameters                Json
+  results                   Json?
+  logs                      Json                @default("[]")
+  approval                  Approval?
+  materialDatabase          MaterialDatabase?
+  createdAt                 DateTime            @default(now())
+  updatedAt                 DateTime            @updatedAt
+}
+
+model Approval {
+  id                String           @id @default(uuid())
+  taskId            String           @unique
+  task              CalculationTask  @relation(fields: [taskId], references: [id])
+  status            ApprovalStatus   @default(PENDING_LEADER)
+  leaderId          String?
+  leader            User?            @relation("LeaderApprovals", fields: [leaderId], references: [id])
+  directorId        String?
+  director          User?            @relation("DirectorApprovals", fields: [directorId], references: [id])
+  leaderComments    String?
+  directorComments  String?
+  leaderApprovedAt  DateTime?
+  directorApprovedAt DateTime?
+  archived          Boolean          @default(false)
+  archivedAt        DateTime?
+  materialDatabase  MaterialDatabase?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  type      String
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model MaterialDatabase {
+  id                 String     @id @default(uuid())
+  taskId             String     @unique
+  task               CalculationTask @relation(fields: [taskId], references: [id])
+  formula            String
+  spaceGroup         String
+  structureData      Json
+  phononData         Json
+  thermodynamicData  Json
+  approvalId         String     @unique
+  approval           Approval   @relation(fields: [approvalId], references: [id])
+  archivedBy         String
+  createdAt          DateTime   @default(now())
+}
